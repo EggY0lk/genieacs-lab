@@ -1,0 +1,10 @@
+[
+  {
+    "id": "genieacs",
+    "name": "GenieACS Lab",
+    "description": "Zero-touch GenieACS (TR-069) server on Android/Samsung with live device IP copy cards, LAN + Public Port-Forward diagnostics, and CPE control.",
+    "path": "/static/tools/genieacs/index.html",
+    "accent": "#10b981",
+    "tag": "TR-069"
+  }
+]

@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#070b12">
+  <title>GenieACS Lab · ADB Toolbox</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <style>
+    .ip-card { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px; position: relative; }
+    .ip-card .val { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; color: #34d399; font-weight: 600; word-break: break-all; }
+    .ip-card .lbl { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em; }
+    .copy-btn { position: absolute; top: 12px; right: 12px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #cbd5e1; padding: 4px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; }
+    .copy-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .terminal { background: #000; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.45; height: 320px; overflow-y: auto; white-space: pre-wrap; color: #38bdf8; }
+  </style>
+</head>
+<body class="bg-[#070b12] text-[#e5edf6] min-h-screen p-4 sm:p-6">
+  <header class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
+    <div>
+      <div class="flex items-center gap-2">
+        <a href="/#hub" target="_top" class="text-xs text-slate-400 hover:text-white">← Hub</a>
+        <span class="text-slate-600">/</span>
+        <h1 class="text-lg font-bold text-white">GenieACS Lab</h1>
+        <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">TR-069 / CWMP</span>
+      </div>
+      <p class="text-xs text-slate-400 mt-1">Run a standalone GenieACS Auto-Configuration Server on your Samsung / Android phone over ADB.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="flex gap-2">
+        <button id="btn-refresh" class="btn btn-ghost text-xs" type="button">↻ Refresh IPs</button>
+      </div>
+      <a id="btn-ui" class="btn btn-primary text-xs hidden" href="http://localhost:3000" target="_blank">Open GenieACS UI (3000) ↗</a>
+      <a id="btn-ui-public" class="btn btn-secondary text-xs hidden" href="#" target="_blank">Open GenieACS UI (Public IP) ↗</a>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto space-y-6">
+    <!-- Device Selection & Quick Controls -->
+    <section class="card p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+        <div>
+          <div class="eyebrow">01 · Target Device</div>
+          <h2 class="text-sm font-semibold text-white">Select Samsung / Android Phone</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="device-select" class="field text-xs py-1.5 px-3 min-w-[220px]" aria-label="Device">
+            <option value="">Searching for devices…</option>
+          </select>
+          <button id="btn-provision" class="btn btn-primary text-xs" type="button">⚡ 1-Click Install & Provision</button>
+        </div>
+      </div>
+
+      <!-- STUN install options (moved to separate STUN card below) -->
+
+      <!-- Prominent IP & Copy Cards -->
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-4">
+        <div class="ip-card">
+          <button class="copy-btn" type="button" data-copy="lan-ip">Copy</button>
+          <div class="lbl">Samsung LAN IP</div>
+          <div id="card-lan-ip" class="val mt-1">—</div>
+          <div class="text-[10px] text-slate-500 mt-1">Samsung Wi-Fi LAN IP (TM router port-forward destination)</div>
+        </div>
+        <div class="ip-card">
+          <button class="copy-btn" type="button" data-copy="lan-acs">Copy</button>
+          <div class="lbl">LAN ACS URL (TR-069)</div>
+          <div id="card-lan-acs" class="val mt-1">—</div>
+          <div class="text-[10px] text-slate-500 mt-1">For routers on same Wi-Fi / LAN</div>
+        </div>
+        <div class="ip-card">
+          <button class="copy-btn" type="button" data-copy="pub-acs">Copy</button>
+          <div class="lbl">Public WAN ACS URL</div>
+          <div id="card-pub-acs" class="val mt-1">—</div>
+          <div class="text-[10px] text-slate-500 mt-1">Via router port forward on TCP 7547</div>
+        </div>
+        <div class="ip-card">
+          <button class="copy-btn" type="button" data-copy="mac">Copy</button>
+          <div class="lbl">Samsung Wi-Fi MAC</div>
+          <div id="card-mac" class="val mt-1">—</div>
+          <div class="text-[10px] text-slate-500 mt-1">For static DHCP reservation</div>
+        </div>
+      </div>
+
+      <p class="mt-4 text-[10px] text-slate-500">
+        Commands are typed directly into the Termux terminal so you can see exactly what runs on the phone.
+        Keep Termux open/unlocked with the shell prompt focused while a job is dispatched.
+      </p>
+
+      <div id="manual-command-panel" class="hidden mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[11px] font-semibold text-amber-200">If nothing started in Termux, paste this one command</div>
+            <div class="text-[10px] text-amber-200/70">If the command was not typed automatically, open Termux, long-press → Paste, then press Enter.</div>
+            <code id="manual-command-text" class="block mt-1 text-[11px] text-emerald-300 break-all"></code>
+          </div>
+          <button id="btn-copy-manual" class="btn btn-secondary text-[11px] py-1 px-2 whitespace-nowrap" type="button">Copy command</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Service Controls & Port Forwarding -->
+    <div class="grid gap-6 lg:grid-cols-3">
+      <!-- Controls -->
+      <section class="card p-4 sm:p-5 lg:col-span-1 space-y-4">
+        <div>
+          <div class="eyebrow">02 · Server Control</div>
+          <h2 class="text-sm font-semibold text-white">GenieACS Daemons</h2>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button id="btn-start" class="btn bg-emerald-600 hover:bg-emerald-500 text-white text-xs py-2" type="button">Start</button>
+          <button id="btn-stop" class="btn bg-rose-600 hover:bg-rose-500 text-white text-xs py-2" type="button">Stop</button>
+          <button id="btn-restart" class="btn bg-amber-600 hover:bg-amber-500 text-white text-xs py-2" type="button">Restart</button>
+        </div>
+
+        <div class="border-t border-white/[0.08] pt-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-white">ADB Port Tunnels</span>
+            <button id="btn-forward-toggle" class="btn btn-ghost text-[10px] py-1 px-2" type="button">Enable Tunnels (3000/7547/7557)</button>
+          </div>
+          <p class="text-[11px] text-slate-400">Allows accessing Samsung's GenieACS UI at <code class="text-emerald-400">http://localhost:3000</code> on your laptop.</p>
+        </div>
+
+        <div class="border-t border-white/[0.08] pt-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-white">Port 7547 Reachability</span>
+            <button id="btn-net-check" class="btn btn-secondary text-[10px] py-1 px-2" type="button">Test Reachability</button>
+          </div>
+          <div id="net-check-result" class="text-[11px] text-slate-400 bg-black/30 p-2 rounded border border-white/5">Click test to check WAN TCP 7547.</div>
+        </div>
+      </section>
+
+      <!-- STUN Server (GenieACS Native) -->
+      <section class="card p-4 sm:p-5 space-y-4 border-cyan-500/20">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div class="eyebrow">02b · STUN Server</div>
+            <h2 class="text-sm font-semibold text-white">GenieACS Native STUN — UDP 3478</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">Built into genieacs-cwmp on UDP 3478. CPEs auto-discover the STUN host from ManagementServer.URL. ADB forward cannot carry UDP.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="stun-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-600" title="Checking…"></span>
+            <span id="stun-status-text" class="text-xs text-slate-400">Checking…</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-[11px] text-slate-300">
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-500">Listening:</span>
+            <span id="stun-listen-addr" class="font-mono text-cyan-300">—</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-500">GenieACS UDP port:</span>
+            <span id="stun-genieacs-udp" class="font-mono text-cyan-300">—</span>
+          </div>
+        </div>
+        <!-- Optional public/WAN IP advertised to CPEs (empty = phone LAN IP) -->
+        <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-300">
+          <label class="flex items-center gap-1.5">
+            <span>STUN public IP:</span>
+            <input id="stun-public-ip" type="text" class="field text-xs py-1 px-2 w-[160px]" placeholder="optional (uses LAN IP)" title="Public/WAN IP CPEs use for STUNServerAddress and Test STUN. Empty = phone LAN IP.">
+          </label>
+          <button id="btn-stun-save-public-ip" class="btn btn-secondary text-[10px] py-1 px-2" type="button">Save</button>
+          <span id="stun-public-ip-status" class="text-[10px] text-slate-500"></span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-stun-install" class="btn btn-primary text-xs" type="button">Enable Native STUN</button>
+          <button id="btn-stun-reinstall" class="btn bg-amber-600 hover:bg-amber-500 text-white text-xs py-1.5 px-3 hidden" type="button">Re-enable Native STUN</button>
+          <button id="btn-stun-start" class="btn bg-emerald-600 hover:bg-emerald-500 text-white text-xs py-1.5 px-3 hidden" type="button">Start</button>
+          <button id="btn-stun-stop" class="btn bg-rose-600 hover:bg-rose-500 text-white text-xs py-1.5 px-3 hidden" type="button">Stop</button>
+          <button id="btn-stun-restart" class="btn bg-amber-600 hover:bg-amber-500 text-white text-xs py-1.5 px-3 hidden" type="button">Restart</button>
+          <button id="btn-stun-test" class="btn btn-secondary text-xs" type="button">Test STUN</button>
+          <button id="btn-stun-apply-config" class="btn btn-secondary text-xs" type="button">Apply GenieACS Config</button>
+        </div>
+        <div id="stun-test-result" class="text-[11px] text-slate-400 bg-black/30 p-2 rounded border border-white/5 hidden"></div>
+        
+        <!-- Manual GenieACS STUN config box -->
+        <div class="border-t border-white/[0.08] pt-4">
+          <details class="group">
+            <summary class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-300">
+              <span>Manual GenieACS STUN config (if you prefer the GenieACS UI)</summary>
+              <svg class="w-4 h-4 text-slate-500 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </summary>
+            <div class="mt-3 space-y-3 text-[10px] text-slate-400">
+              <div class="bg-black/30 p-3 rounded border border-white/5 font-mono whitespace-pre-wrap overflow-x-auto">
+<b>Admin &gt; Config</b> → key: <code class="text-cyan-300">cwmp.udpConnectionRequestPort</code> = <code class="text-emerald-300">3478</code>
+
+<b>Admin &gt; Provisions</b> → new provision <code class="text-cyan-300">set_stun</code> (derives STUNServerAddress from ManagementServer.URL at CPE runtime):
+<pre class="mt-1 text-slate-300"><code class="text-emerald-300">const now = Date.now();
+const prefixes = ["Device.ManagementServer", "InternetGatewayDevice.ManagementServer"];
+
+for (const p of prefixes) {
+  const urlParam = declare(p + ".URL", {value: now});
+  const acsUrl = urlParam.value ? urlParam.value[0] : "";
+  const match = acsUrl.match(/^https?:\/\/([^:/]+)/i);
+  if (match && match[1]) {
+    declare(p + ".STUNEnable", {value: now}, {value: true});
+    declare(p + ".STUNServerAddress", {value: now}, {value: match[1]});
+    declare(p + ".STUNServerPort", {value: now}, {value: 3478});
+    declare(p + ".STUNMinimumKeepAlivePeriod", {value: now}, {value: 10});
+    declare(p + ".STUNMaximumKeepAlivePeriod", {value: now}, {value: 15});
+  }
+}</code></pre>
+
+<b>Admin &gt; Provisions</b> → new provision <code class="text-cyan-300">refresh_stun</code> (reads fresh STUN/NAT/connection-request params on every Inform):
+<pre class="mt-1 text-slate-300"><code class="text-emerald-300">const now = Date.now();
+const prefixes = ["Device.ManagementServer", "InternetGatewayDevice.ManagementServer"];
+const fields = [
+  "STUNEnable",
+  "STUNServerAddress",
+  "STUNServerPort",
+  "STUNMinimumKeepAlivePeriod",
+  "STUNMaximumKeepAlivePeriod",
+  "UDPConnectionRequestAddress",
+  "NATDetected",
+  "ConnectionRequestUsername",
+  "ConnectionRequestPassword"
+];
+for (const p of prefixes) {
+  for (const f of fields) {
+    declare(p + "." + f, {value: now});
+  }
+}</code></pre>
+
+<b>Admin &gt; Presets</b> → new preset <code class="text-cyan-300">set_stun</code> (weight 10, runs on BOOT + PERIODIC — executes before stun_refresh):
+<pre class="mt-1 text-slate-300"><code class="text-emerald-300">{ "weight": 10, "channel": "default", "events": { "1 BOOT": true, "2 PERIODIC": true }, "precondition": "", "configurations": [{ "type": "provision", "name": "set_stun" }] }</code></pre>
+
+<b>Admin &gt; Presets</b> → new preset <code class="text-cyan-300">stun_refresh</code> (weight 20, runs on PERIODIC — executes after set_stun):
+<pre class="mt-1 text-slate-300"><code class="text-emerald-300">{ "weight": 20, "channel": "default", "events": { "2 PERIODIC": true }, "precondition": "", "configurations": [{ "type": "provision", "name": "refresh_stun" }] }</code></pre>
+              </div>
+              <p class="text-[10px] text-slate-500"><span class="text-amber-300">Note:</span> Replace <code class="font-mono"><prefix></code> with <code class="font-mono text-cyan-300">Device.</code> (TR-181) or <code class="font-mono text-cyan-300">InternetGatewayDevice.</code> (TR-098) depending on your CPE data model.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Live Logs -->
+      <section class="card p-4 sm:p-5 lg:col-span-2 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="eyebrow">03 · Live Logs</div>
+            <h2 class="text-sm font-semibold text-white">Termux Execution Output</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="seg text-xs" role="group">
+              <button id="log-type-install" class="active px-3 py-1 bg-blue-600 text-white rounded-l" type="button">Install</button>
+              <button id="log-type-runtime" class="px-3 py-1 bg-slate-800 text-slate-300" type="button">Runtime</button>
+              <button id="log-type-revert" class="px-3 py-1 bg-slate-800 text-slate-300 rounded-r" type="button">Revert</button>
+            </div>
+            <button id="btn-clear-log" class="btn btn-ghost text-xs py-1 px-2" type="button">Clear</button>
+          </div>
+        </div>
+        <div id="terminal" class="terminal">Select a device and view live installation/runtime output here…</div>
+        <p class="text-[10px] text-slate-500">Tip: keep Termux on-screen (unlocked) with the shell prompt focused. Commands are typed into the visible terminal, so you can watch them run. If the text does not appear, use the copyable command above.</p>
+      </section>
+    </div>
+
+    <!-- Dependency & Service Health -->
+    <section class="card p-4 sm:p-5 space-y-4 border-emerald-500/20">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="eyebrow">04 · Health Check</div>
+          <h2 class="text-sm font-semibold text-white">Dependencies &amp; Running Services</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Checks Termux packages, Ubuntu PRoot, MongoDB, GenieACS binaries, processes, listening ports, and ADB tunnels.</p>
+        </div>
+        <button id="btn-health" class="btn btn-secondary text-xs" type="button">🩺 Check Health</button>
+      </div>
+      <div id="health-summary" class="text-[11px] text-slate-400 bg-black/30 p-2 rounded border border-white/5">Run a health check to verify every dependency and service.</div>
+      <div id="health-results" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] hidden"></div>
+    </section>
+
+    <!-- Revert / Uninstall -->
+    <section class="card p-4 sm:p-5 space-y-4 border-amber-500/30">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="eyebrow">05 · Revert / Uninstall</div>
+          <h2 class="text-sm font-semibold text-white">Full Revert to Original State</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Removes everything 1-Click Provision installed: Ubuntu PRoot (apt/npm/MongoDB/GenieACS), installer-added Termux packages, bootstrap changes, device tweaks, ADB tunnels, cached IP, logs and state. Termux-side steps require Termux visible/unlocked.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="btn-revert-log" class="btn btn-secondary text-xs" type="button">View Revert Log</button>
+          <button id="btn-revert" class="btn btn-danger text-xs" type="button">Revert Everything</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-slate-300">
+        <label class="flex items-start gap-2"><input id="rv-stop" type="checkbox" class="mt-0.5" checked><span><span class="text-slate-100 font-medium">Stop GenieACS services</span><br><span class="text-slate-500">Stops running genieacs-* and mongod processes.</span></span></label>
+        <label class="flex items-start gap-2"><input id="rv-forwards" type="checkbox" class="mt-0.5" checked><span><span class="text-slate-100 font-medium">Remove ADB tunnels</span><br><span class="text-slate-500">Removes tcp:3000/7547/7557/7567 forwards on this PC.</span></span></label>
+        <label class="flex items-start gap-2"><input id="rv-uninstall" type="checkbox" class="mt-0.5" checked><span><span class="text-slate-100 font-medium">Uninstall GenieACS from Termux</span><br><span class="text-slate-500">Removes the Ubuntu PRoot distro (or the app only, depending on mode).</span></span></label>
+        <label class="flex items-start gap-2"><input id="rv-bootstrap" type="checkbox" class="mt-0.5" checked><span><span class="text-slate-100 font-medium">Revert Termux bootstrap</span><br><span class="text-slate-500">Restores <code>~/.termux/termux.properties</code> to its pre-bootstrap state.</span></span></label>
+        <label class="flex items-start gap-2"><input id="rv-staged" type="checkbox" class="mt-0.5" checked><span><span class="text-slate-100 font-medium">Remove staged temp files, logs and state</span><br><span class="text-slate-500">Deletes stage/log/state dirs on the phone and generated helper scripts on this PC.</span></span></label>
+        <label class="flex items-start gap-2"><input id="rv-tweaks" type="checkbox" class="mt-0.5" checked><span><span class="text-slate-100 font-medium">Restore device settings to original values</span><br><span class="text-slate-500">Uses the values captured before provisioning (falls back to common defaults).</span></span></label>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 text-[11px]">
+        <label class="text-slate-400">Uninstall mode</label>
+        <select id="rv-mode" class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-200">
+          <option value="proot">Remove Ubuntu proot distro (clean, removes distro data)</option>
+          <option value="app">Remove GenieACS app only (keep Ubuntu proot)</option>
+        </select>
+        <label class="flex items-center gap-2 text-slate-400"><input id="rv-pkgs" type="checkbox" class="mt-0.5" checked><span>Remove Termux packages added by the installer (only newly-added packages)</span></label>
+      </div>
+      <p class="text-[10px] text-amber-300/80">Destructive action: confirmation is required. "Remove Ubuntu proot distro" deletes the Ubuntu PRoot environment and all GenieACS/MongoDB data inside it. If Termux is locked, the phone-side cleanup cannot run and logs are kept for retry.</p>
+    </section>
+
+    <!-- Connected CPEs (TR-069) -->
+    <section class="card p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="eyebrow">06 · CPE Management</div>
+          <h2 class="text-sm font-semibold text-white">Connected Routers &amp; ONTs (TR-069)</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Point any router's TR-069 ACS URL to the Samsung ACS URL above to manage it here.</p>
+        </div>
+        <button id="btn-refresh-cpes" class="btn btn-ghost text-xs" type="button">↻ Refresh CPE List</button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-white/[0.03] text-slate-400 uppercase text-[10px] border-b border-white/[0.08]">
+            <tr>
+              <th class="p-3">Serial / Device ID</th>
+              <th class="p-3">Product / Model</th>
+              <th class="p-3">IP Address</th>
+              <th class="p-3">Last Inform</th>
+              <th class="p-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="cpe-table-body" class="divide-y divide-white/[0.04]">
+            <tr>
+              <td colspan="5" class="p-4 text-center text-slate-500">No CPE routers connected yet, or GenieACS NBI offline.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden rounded-lg bg-emerald-600 text-white px-4 py-2.5 text-xs font-semibold shadow-lg"></div>
+
+  <script>
+    (function () {
+      console.log('[GenieACS] page script loaded');
+      const $ = (id) => document.getElementById(id);
+      let selectedSerial = '';
+      let activeLogType = 'install';
+      let eventSource = null;
+      let lastLogError = '';
+
+      window.addEventListener('error', (e) => {
+        try {
+          const msg = 'UI error: ' + (e && e.message ? e.message : 'unknown');
+          const term = $('terminal');
+          if (term) term.textContent += msg + '\n';
+        } catch (_) {}
+      });
+
+      function showToast(msg, duration = 2500) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        setTimeout(() => t.classList.add('hidden'), duration);
+      }
+
+      async function api(path, opts) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        try {
+          const res = await fetch(path, { ...opts, signal: controller.signal });
+          clearTimeout(timeoutId);
+          const data = await res.json().catch(() => ({}));
+          return { ok: res.ok, status: res.status, data };
+        } catch (e) {
+          clearTimeout(timeoutId);
+          if (e.name === 'AbortError') {
+            return { ok: false, status: 504, data: { error: 'Request timed out' } };
+          }
+          return { ok: false, status: 500, data: { error: e.message } };
+        }
+      }
+
+      async function loadDevices() {
+        if (!$('device-select')) return;
+        const { ok, data } = await api('/api/wifi/devices');
+        const sel = $('device-select');
+        if (!sel) return;
+        sel.innerHTML = '';
+        const devices = ((data && data.devices) || []).filter(d => d.state === 'device');
+        if (!devices.length) {
+          sel.innerHTML = '<option value="">— No authorized devices —</option>';
+          selectedSerial = '';
+          return;
+        }
+        devices.forEach(d => {
+          const opt = document.createElement('option');
+          opt.value = d.id || d.serial;
+          opt.textContent = `${d.id || d.serial} ${d.info ? '· ' + d.info : ''}`;
+          sel.appendChild(opt);
+        });
+        selectedSerial = sel.value;
+        refreshStatus();
+        loadCpes();
+      }
+
+      async function refreshStatus() {
+        if (!selectedSerial) return;
+        // Run the lightweight STUN check in parallel with the slower status call.
+        refreshStunStatus();
+        const { ok, data } = await api(`/api/genieacs/status?serial=${encodeURIComponent(selectedSerial)}`);
+        if (!ok || !data) return;
+
+        $('card-lan-ip').textContent = data.lan_ip || '—';
+        $('card-lan-acs').textContent = data.lan_acs_url || '—';
+        $('card-pub-acs').textContent = data.public_acs_url || '—';
+        $('card-mac').textContent = data.wifi_mac || '—';
+        const pubHint = data.public_ip_is_lan_fallback ? ' (LAN fallback — phone WAN IP not detected)' : ' (detected from Samsung)';
+        $('card-pub-acs').title = (data.public_acs_url || '') + pubHint + (data.public_ip_source ? ' ['+data.public_ip_source+']' : '');
+
+        if (data.ui_ready) {
+          $('btn-ui').classList.remove('hidden');
+        } else {
+          $('btn-ui').classList.add('hidden');
+        }
+        const pubBtn = $('btn-ui-public');
+        if (data.ui_ready && data.public_ip && !data.public_ip_is_lan_fallback) {
+          pubBtn.href = 'http://' + data.public_ip + ':3000';
+          pubBtn.textContent = 'Open GenieACS UI (Public ' + data.public_ip + ':3000) ↗';
+          pubBtn.classList.remove('hidden');
+        } else {
+          pubBtn.classList.add('hidden');
+        }
+      }
+
+      // Manual Termux command fallback.
+      function manualDispatch(data) {
+        if (!data) return null;
+        if (data.manual_command) return data;
+        if (data.dispatch) return data.dispatch;
+        if (data.result) return data.result;
+        const steps = data.steps || {};
+        for (const key of ['termux_revert']) {
+          const v = steps[key];
+          if (v && typeof v === 'object') return v;
+        }
+        return null;
+      }
+      function showManualCommand(data) {
+        const d = manualDispatch(data);
+        const cmd = d && d.manual_command;
+        if (!cmd) return;
+        $('manual-command-text').textContent = cmd;
+        $('manual-command-panel').classList.remove('hidden');
+        $('manual-command-panel').scrollIntoView({ block: 'nearest' });
+      }
+      $('btn-copy-manual').addEventListener('click', async () => {
+        const cmd = $('manual-command-text').textContent;
+        if (!cmd) return;
+        try {
+          await navigator.clipboard.writeText(cmd);
+          showToast('Command copied. Paste it in Termux and press Enter.');
+        } catch (e) {
+          showToast('Copy failed — select the command text and copy manually.', 5000);
+        }
+      });
+
+      // Copy helpers
+      document.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const type = btn.dataset.copy;
+          let val = '';
+          if (type === 'lan-ip') val = $('card-lan-ip').textContent;
+          else if (type === 'lan-acs') val = $('card-lan-acs').textContent;
+          else if (type === 'pub-acs') val = $('card-pub-acs').textContent;
+          else if (type === 'mac') val = $('card-mac').textContent;
+          if (val && val !== '—') {
+            navigator.clipboard.writeText(val);
+            showToast(`Copied ${val} to clipboard!`);
+          }
+        });
+      });
+
+      $('device-select').addEventListener('change', (e) => {
+        selectedSerial = e.target.value;
+        refreshStatus();
+        loadCpes();
+        connectLogStream();
+      });
+
+      $('btn-refresh').addEventListener('click', async () => {
+        const btn = $('btn-refresh');
+        if (selectedSerial) {
+          btn.disabled = true;
+          showToast('Detecting Samsung public IP via Termux...', 4000);
+          try {
+            const { ok, data } = await api('/api/genieacs/detect-public-ip', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ serial: selectedSerial })
+            });
+            showManualCommand(data);
+            await refreshStatus();
+            if (ok && data && data.public_ip) showToast('Detected WAN IP: ' + data.public_ip, 4000);
+            else showToast('Public IP not detected. Ensure the phone has internet access, then refresh.', 5000);
+          } catch (e) {
+            await refreshStatus();
+            showToast('Status refreshed (public IP detect failed)', 4000);
+          } finally {
+            btn.disabled = false;
+          }
+        } else {
+          loadDevices();
+          showToast('Status refreshed');
+        }
+      });
+
+      $('btn-provision').addEventListener('click', async () => {
+        const btn = $('btn-provision');
+        selectedSerial = $('device-select').value || selectedSerial;
+        if (!selectedSerial) { showToast('Select a device first', 2500); return; }
+        btn.disabled = true;
+        btn.textContent = '⏳ Provisioning…';
+        showToast('Starting 1-click installation on phone… keep Termux visible/unlocked.', 5000);
+        $('terminal').textContent = 'Starting provision...\n';
+        try {
+          const { ok, data } = await api('/api/genieacs/provision', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ serial: selectedSerial })
+          });
+          showManualCommand(data);
+          if (ok) {
+            showToast(data.message || 'Install command sent to Termux. Watch the log below.', 5000);
+            activeLogType = 'install';
+            $('log-type-install').className = 'px-3 py-1 bg-blue-600 text-white rounded-l';
+            $('log-type-runtime').className = 'px-3 py-1 bg-slate-800 text-slate-300';
+            $('log-type-revert').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-r';
+            connectLogStream();
+          } else {
+            const msg = (data && (data.error || data.detail)) || 'unknown error';
+            showToast('Provision failed: ' + msg, 5000);
+            $('terminal').textContent += 'Provision failed: ' + msg + '\n';
+          }
+        } catch (e) {
+          showToast('Provision failed: ' + (e && e.message ? e.message : e), 5000);
+          $('terminal').textContent += 'Provision error: ' + (e && e.message ? e.message : e) + '\n';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '⚡ 1-Click Install & Provision';
+        }
+      });
+
+      async function controlService(action) {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        showToast(`Sending ${action} command to Termux… keep Termux visible.`, 4000);
+        const { ok, data } = await api('/api/genieacs/service', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serial: selectedSerial, action })
+        });
+        showManualCommand(data);
+        if (ok) {
+          showToast(`Service ${action} command sent to Termux`);
+          activeLogType = 'runtime';
+          $('log-type-runtime').className = 'px-3 py-1 bg-blue-600 text-white';
+          $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+          $('log-type-revert').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-r';
+          connectLogStream();
+        } else {
+          showToast(`Failed: ${data.error || data.detail || 'unknown'}`, 3000);
+        }
+      }
+
+      // STUN server control
+      async function controlStun(action) {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        showToast(`Sending STUN ${action} command to Termux… keep Termux visible.`, 4000);
+        const { ok, data } = await api('/api/genieacs/service', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serial: selectedSerial, action: 'stun-' + action })
+        });
+        showManualCommand(data);
+        if (ok) {
+          showToast(`STUN ${action} command sent to Termux`);
+          activeLogType = 'runtime';
+          $('log-type-runtime').className = 'px-3 py-1 bg-blue-600 text-white';
+          $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+          $('log-type-revert').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-r';
+          connectLogStream();
+        } else {
+          showToast(`STUN ${action} failed: ${data.error || data.detail || 'unknown'}`, 3000);
+        }
+        await refreshStunStatus();
+      }
+
+      async function refreshStunStatus() {
+        if (!selectedSerial) return;
+        const { ok, data } = await api(`/api/genieacs/stun-status?serial=${encodeURIComponent(selectedSerial)}`);
+        if (!ok || !data) return;
+
+        const installed = !!data.installed;
+        const running = !!data.running;
+        const listening = !!data.listening;
+        const configured = !!data.configured;
+
+        const dot = $('stun-status-dot');
+        const text = $('stun-status-text');
+        const listenAddr = $('stun-listen-addr');
+        const genieacsUdp = $('stun-genieacs-udp');
+        const manualIp = $('stun-manual-ip');
+        const lanIpEl = $('stun-lan-ip');
+        const reachNote = $('stun-reach-note');
+        const advertiseIp = data.advertise_ip || data.public_ip || data.lan_ip;
+
+        if (lanIpEl) lanIpEl.textContent = advertiseIp || '—';
+        if (manualIp) manualIp.textContent = advertiseIp || '—';
+        if (reachNote) {
+          reachNote.textContent = data.public_ip
+            ? 'via the public/WAN address (port-forward UDP 3478 if behind NAT)'
+            : 'directly on the same Wi-Fi';
+        }
+
+        if (dot) {
+          if (installed) {
+            if (running) {
+              dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+              dot.title = 'Active / Listening';
+            } else {
+              dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+              dot.title = 'Installed (stopped)';
+            }
+          } else {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-600';
+            dot.title = 'Not installed';
+          }
+        }
+
+        if (text) {
+          if (installed) {
+            if (running) {
+              text.textContent = 'Active / Listening';
+              text.className = 'text-xs text-emerald-300';
+            } else {
+              text.textContent = 'Installed (stopped)';
+              text.className = 'text-xs text-amber-300';
+            }
+          } else {
+            text.textContent = 'Not installed';
+            text.className = 'text-xs text-slate-400';
+          }
+        }
+
+        if (installed) {
+          if (running) {
+            $('btn-stun-install').classList.add('hidden');
+            $('btn-stun-reinstall').classList.remove('hidden');
+            $('btn-stun-start').classList.add('hidden');
+            $('btn-stun-stop').classList.remove('hidden');
+            $('btn-stun-restart').classList.remove('hidden');
+          } else {
+            $('btn-stun-install').classList.add('hidden');
+            $('btn-stun-reinstall').classList.remove('hidden');
+            $('btn-stun-start').classList.remove('hidden');
+            $('btn-stun-stop').classList.add('hidden');
+            $('btn-stun-restart').classList.add('hidden');
+          }
+          
+          if (listenAddr) {
+            if (listening) {
+              const shownIp = data.lan_ip || '0.0.0.0';
+              listenAddr.textContent = shownIp + ':3478/UDP';
+              listenAddr.className = 'font-mono text-emerald-300';
+            } else {
+              listenAddr.textContent = 'Not listening on UDP 3478';
+              listenAddr.className = 'font-mono text-rose-300';
+            }
+          }
+
+          if (genieacsUdp) {
+            if (configured) {
+              genieacsUdp.textContent = '3478';
+              genieacsUdp.className = 'font-mono text-emerald-300';
+            } else {
+              genieacsUdp.textContent = '—';
+              genieacsUdp.className = 'font-mono text-amber-300';
+            }
+          }
+        } else {
+          // STUN not installed
+          if (listenAddr) {
+            listenAddr.textContent = '—';
+            listenAddr.className = 'font-mono text-slate-500';
+          }
+          if (genieacsUdp) {
+            genieacsUdp.textContent = '—';
+            genieacsUdp.className = 'font-mono text-slate-500';
+          }
+          $('btn-stun-install').classList.remove('hidden');
+          $('btn-stun-reinstall').classList.add('hidden');
+          $('btn-stun-start').classList.add('hidden');
+          $('btn-stun-stop').classList.add('hidden');
+          $('btn-stun-restart').classList.add('hidden');
+        }
+      }
+
+      async function loadStunPublicIp() {
+        try {
+          const { ok, data } = await api('/api/settings');
+          if (!ok || !data) return;
+          const input = $('stun-public-ip');
+          if (input) input.value = data.stun_public_ip || '';
+          const status = $('stun-public-ip-status');
+          if (status) status.textContent = data.stun_public_ip ? 'Advertised to CPEs' : 'Using phone LAN IP';
+        } catch (e) {}
+      }
+
+      $('btn-stun-save-public-ip').addEventListener('click', async () => {
+        const input = $('stun-public-ip');
+        const status = $('stun-public-ip-status');
+        const value = input ? input.value.trim() : '';
+        if (status) status.textContent = 'Saving…';
+        try {
+          const { ok, data } = await api('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stun_public_ip: value })
+          });
+          if (!ok) throw new Error((data && (data.error || data.detail)) || 'save failed');
+          if (status) status.textContent = value ? 'Saved — advertised to CPEs' : 'Saved — using phone LAN IP';
+          showToast(
+            value
+              ? 'STUN public IP saved: ' + value + '. Press Apply GenieACS Config to update set_stun.'
+              : 'STUN public IP cleared; using LAN IP.',
+            5000
+          );
+          await refreshStunStatus();
+        } catch (e) {
+          if (status) status.textContent = 'Save failed';
+          showToast('Could not save STUN public IP: ' + (e && e.message ? e.message : e), 5000);
+        }
+      });
+
+      $('btn-start').addEventListener('click', () => controlService('start'));
+      $('btn-stop').addEventListener('click', () => controlService('stop'));
+      $('btn-restart').addEventListener('click', () => controlService('restart'));
+
+      $('btn-stun-install').addEventListener('click', async () => {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        showToast('Installing STUN server… keep Termux visible.', 5000);
+        try {
+          const { ok, data } = await api('/api/genieacs/install-stun', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ serial: selectedSerial })
+          });
+          showManualCommand(data);
+          if (ok) {
+            showToast(data.message || 'STUN install command sent to Termux', 5000);
+            activeLogType = 'runtime';
+            $('log-type-runtime').className = 'px-3 py-1 bg-blue-600 text-white';
+            $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+            $('log-type-revert').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-r';
+            connectLogStream();
+            await refreshStunStatus();
+          } else {
+            showToast('STUN install failed: ' + (data && (data.error || data.detail) || 'unknown'), 5000);
+          }
+        } catch (e) {
+          showToast('STUN install error: ' + (e && e.message ? e.message : e), 5000);
+        }
+      });
+
+      $('btn-stun-reinstall').addEventListener('click', async () => {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        showToast('Reinstalling STUN server… keep Termux visible.', 5000);
+        try {
+          const { ok, data } = await api('/api/genieacs/install-stun', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ serial: selectedSerial })
+          });
+          showManualCommand(data);
+          if (ok) {
+            showToast(data.message || 'STUN reinstall command sent to Termux', 5000);
+            activeLogType = 'runtime';
+            $('log-type-runtime').className = 'px-3 py-1 bg-blue-600 text-white';
+            $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+            $('log-type-revert').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-r';
+            connectLogStream();
+            await refreshStunStatus();
+          } else {
+            showToast('STUN reinstall failed: ' + (data && (data.error || data.detail) || 'unknown'), 5000);
+          }
+        } catch (e) {
+          showToast('STUN reinstall error: ' + (e && e.message ? e.message : e), 5000);
+        }
+      });
+      $('btn-stun-start').addEventListener('click', () => controlStun('start'));
+      $('btn-stun-stop').addEventListener('click', () => controlStun('stop'));
+      $('btn-stun-restart').addEventListener('click', () => controlStun('restart'));
+
+      $('btn-stun-test').addEventListener('click', async () => {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        const resultEl = $('stun-test-result');
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          resultEl.textContent = 'Testing STUN binding...';
+        }
+        showToast('Testing STUN binding from this PC...', 4000);
+        try {
+          // Let the backend choose the target: configured public IP first,
+          // otherwise the phone's detected LAN IP.
+          const { ok, data } = await api('/api/genieacs/test-stun', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ serial: selectedSerial })
+          });
+          if (resultEl) {
+            resultEl.textContent = data.message || (data.error ? 'Error: ' + data.error : 'Test completed');
+            resultEl.className = data.ok ? 'text-[11px] text-emerald-300 bg-black/30 p-2 rounded border border-white/5' : 'text-[11px] text-rose-300 bg-black/30 p-2 rounded border border-white/5';
+          }
+          showToast(data.message || (data.error ? data.error : 'STUN test completed'), data.ok ? 5000 : 8000);
+          await refreshStunStatus();
+        } catch (e) {
+        if (resultEl) {
+          resultEl.textContent = 'Test error: ' + (e && e.message ? e.message : e);
+          resultEl.className = 'text-[11px] text-rose-300 bg-black/30 p-2 rounded border border-white/5';
+        }
+        showToast('STUN test error: ' + (e && e.message ? e.message : e), 5000);
+      }
+      });
+
+      $('btn-stun-apply-config').addEventListener('click', async () => {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        showToast('Applying STUN config to GenieACS…', 5000);
+        try {
+          const { ok, data } = await api('/api/genieacs/apply-stun-config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ serial: selectedSerial })
+          });
+          if (ok && data) {
+            const allOk = data.ok !== false;
+            showToast((allOk ? 'STUN config applied: ' : 'STUN config failed: ') + (data.message || (allOk ? 'ok' : 'unknown')), allOk ? 5000 : 8000);
+            if (data.steps) {
+              let log = 'STUN config steps:\n';
+              for (const step of data.steps) {
+                log += '- ' + step.step + ': ' + (step.ok ? 'OK' : 'FAIL') + (step.error ? ' (' + step.error + ')' : '') + '\n';
+              }
+              $('terminal').textContent += '\n' + log + '\n';
+            }
+            await refreshStunStatus();
+          } else {
+            showToast('Apply config failed: ' + (data && (data.error || data.detail) || 'unknown'), 5000);
+          }
+        } catch (e) {
+          showToast('Apply config error: ' + (e && e.message ? e.message : e), 5000);
+        }
+      });
+
+      $('btn-revert-log').addEventListener('click', () => {
+        activeLogType = 'revert';
+        $('log-type-revert').className = 'px-3 py-1 bg-blue-600 text-white rounded-r';
+        $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+        $('log-type-runtime').className = 'px-3 py-1 bg-slate-800 text-slate-300';
+        connectLogStream();
+      });
+
+      $('btn-revert').addEventListener('click', async () => {
+        const btn = $('btn-revert');
+        selectedSerial = $('device-select').value || selectedSerial;
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        const payload = {
+          serial: selectedSerial,
+          stop_services: $('rv-stop').checked,
+          remove_forwards: $('rv-forwards').checked,
+          uninstall_genieacs: $('rv-uninstall').checked,
+          uninstall_mode: $('rv-mode').value,
+          revert_bootstrap: $('rv-bootstrap').checked,
+          remove_staged_files: $('rv-staged').checked,
+          revert_device_tweaks: $('rv-tweaks').checked,
+          remove_termux_packages: $('rv-pkgs').checked,
+        };
+        const selectedCount = Object.entries(payload).filter(([k,v]) => typeof v === 'boolean' && v).length;
+        if (selectedCount === 0) { showToast('Select at least one revert option.', 2500); return; }
+
+        let msg = 'FULL REVERT on ' + selectedSerial + '?\n\nThis removes everything the installer added.';
+        if (payload.uninstall_genieacs && payload.uninstall_mode === 'proot') msg += '\n\nREMOVES the Ubuntu PRoot distro and all GenieACS/MongoDB data inside it.';
+        if (payload.remove_termux_packages) msg += '\n\nRemoves Termux packages that were NOT installed before provisioning.';
+        if (payload.revert_device_tweaks) msg += '\n\nRestores captured device settings (best effort if no snapshot exists).';
+        if (payload.stop_services || payload.uninstall_genieacs || payload.revert_bootstrap || payload.remove_termux_packages) {
+          msg += '\n\nKeep Termux visible/unlocked; phone-side cleanup can take up to 3 minutes.';
+        }
+        if (!confirm(msg)) return;
+
+        btn.disabled = true;
+        const oldLabel = btn.textContent;
+        btn.textContent = '⏳ Reverting…';
+        showToast('Starting full revert. This can take up to 3 minutes…', 8000);
+        activeLogType = 'revert';
+        $('log-type-revert').className = 'px-3 py-1 bg-blue-600 text-white rounded-r';
+        $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+        $('log-type-runtime').className = 'px-3 py-1 bg-slate-800 text-slate-300';
+        $('terminal').textContent = 'Starting full revert...\n';
+        connectLogStream();
+
+        try {
+          const { ok, data } = await api('/api/genieacs/revert', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          showManualCommand(data);
+          const tail = data && data.log_tail ? data.log_tail : '';
+          if (data && data.ok !== false && ok) {
+            if (tail) $('terminal').textContent = tail + '\n';
+            $('terminal').textContent += '\n=== REVERT COMPLETE ===\n' + (data.message || '') + '\n';
+            showToast(data.message || 'Full revert completed.', 7000);
+            await refreshStatus();
+          } else {
+            if (tail) $('terminal').textContent = tail + '\n';
+            const why = (data && (data.error || data.detail || data.message)) || 'unknown error';
+            $('terminal').textContent += '\n=== REVERT INCOMPLETE ===\n' + why + '\n';
+            showToast('Revert incomplete: ' + why, 8000);
+          }
+          if (data && data.warnings && data.warnings.length) {
+            $('terminal').textContent += '\n[Warnings]\n- ' + data.warnings.join('\n- ') + '\n';
+          }
+        } catch (e) {
+          showToast('Revert error: ' + (e && e.message ? e.message : e), 7000);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldLabel;
+        }
+      });
+
+      $('btn-forward-toggle').addEventListener('click', async () => {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        showToast('Setting up ADB port forwards (3000, 7547, 7557, 7567)…');
+        const { ok, data } = await api('/api/genieacs/forward', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serial: selectedSerial, action: 'enable' })
+        });
+        if (ok) showToast('ADB port forwards active!');
+        else showToast('Forward failed', 2000);
+      });
+
+      $('btn-net-check').addEventListener('click', async () => {
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        $('net-check-result').textContent = 'Checking port 7547 on the Samsung (local service) + optional host reachability context…';
+        const { ok, data } = await api(`/api/genieacs/network-check?serial=${encodeURIComponent(selectedSerial)}&port=7547`);
+        if (ok && data) {
+          const localOk = !!(data.local_service_reachable ?? data.reachable);
+          const hostOk = !!data.host_reachable;
+          const hostNote = data.host_check_error ? ` (${data.host_check_error})` : '';
+          const forwardOk = !!data.adb_forward_reachable;
+          $('net-check-result').innerHTML = `
+            LAN IP (Samsung): <b>${data.lan_ip || '—'}</b><br>
+            Public/WAN IP (Samsung network): <b>${data.public_ip || '—'}</b>${data.public_ip_is_lan_fallback ? ' <span class="text-amber-300">(LAN fallback — WAN IP not detected)</span>' : ''}<br>
+            Router port-forward destination: <b class="text-cyan-300">${data.port_forward_target || ((data.lan_ip || '—') + ':7547')}</b> (Samsung LAN IP)<br>
+            Port 7547 on Samsung: <b class="${localOk ? 'text-emerald-400' : 'text-rose-400'}">${localOk ? 'LISTENING / REACHABLE' : 'NOT REACHABLE'}</b>${forwardOk ? ' <span class="text-[10px] text-emerald-400">(confirmed via ADB forward)</span>' : ''}<br>
+            VM/host check to public IP (cross-WAN context only): <b class="${hostOk ? 'text-emerald-400' : 'text-slate-400'}">${hostOk ? 'REACHABLE' : 'NOT REACHABLE / SKIPPED'}</b><span class="text-[10px] text-slate-500">${hostNote}</span><br>
+            <span class="text-[10px] text-slate-400">${data.message || ''}</span>
+          `;
+        } else {
+          $('net-check-result').textContent = 'Network check failed.';
+        }
+      });
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      }
+
+      function healthMeta(status) {
+        if (status === 'ok') return { label: 'PASS', cls: 'text-emerald-400' };
+        if (status === 'warn') return { label: 'WARN', cls: 'text-amber-300' };
+        if (status === 'skip') return { label: 'SKIP', cls: 'text-slate-400' };
+        return { label: 'FAIL', cls: 'text-rose-400' };
+      }
+
+      function renderHealth(data) {
+        const results = $('health-results');
+        const summary = $('health-summary');
+        const s = data.summary || {};
+        const overall = data.status || (data.ok ? 'ok' : 'fail');
+        const color = overall === 'ok' ? 'text-emerald-400' : overall === 'warn' ? 'text-amber-300' : overall === 'incomplete' ? 'text-amber-300' : 'text-rose-400';
+        const label = overall === 'ok' ? 'HEALTHY' : overall === 'warn' ? 'HEALTHY WITH WARNINGS' : overall === 'incomplete' ? 'INCOMPLETE' : 'PROBLEMS FOUND';
+        summary.innerHTML = `<b class="${color}">${label}</b> — ${s.ok || 0}/${s.total || 0} passed, ${s.warn || 0} warning(s), ${s.fail || 0} failed.<br><span class="text-slate-500">${esc(data.message || '')}</span>`;
+        results.innerHTML = (data.checks || []).map(c => {
+          const m = healthMeta(c.status);
+          return `<div class="flex items-start justify-between gap-3 rounded border border-white/5 bg-black/20 px-3 py-2">
+            <div class="min-w-0">
+              <div class="text-slate-200">${esc(c.label || c.id)}</div>
+              <div class="text-[10px] text-slate-500 break-all">${esc(c.detail || '')}</div>
+            </div>
+            <span class="${m.cls} font-semibold whitespace-nowrap">${m.label}</span>
+          </div>`;
+        }).join('');
+        results.classList.remove('hidden');
+      }
+
+      $('btn-health').addEventListener('click', async () => {
+        const btn = $('btn-health');
+        selectedSerial = $('device-select').value || selectedSerial;
+        if (!selectedSerial) { showToast('Select a device first', 2000); return; }
+        btn.disabled = true;
+        btn.textContent = '⏳ Checking…';
+        $('health-summary').innerHTML = 'Running dependency and service checks… keep Termux visible/unlocked.';
+        $('health-results').classList.add('hidden');
+        try {
+          const { ok, data } = await api('/api/genieacs/health', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ serial: selectedSerial })
+          });
+          if (!ok || !data) {
+            $('health-summary').textContent = 'Health check request failed: ' + ((data && (data.error || data.detail)) || 'unknown');
+            showToast('Health check request failed', 5000);
+            return;
+          }
+          renderHealth(data);
+          showManualCommand(data);
+          if (data.status === 'ok') showToast('All dependencies and services are healthy.', 5000);
+          else if (data.status === 'warn') showToast('Healthy with warnings — see checklist.', 6000);
+          else if (data.status === 'incomplete') showToast(data.message || 'Health check incomplete; keep Termux visible and retry.', 7000);
+          else showToast(data.message || 'Health check found problems.', 7000);
+        } catch (e) {
+          $('health-summary').textContent = 'Health check error: ' + (e && e.message ? e.message : e);
+          showToast('Health check error', 5000);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🩺 Check Health';
+        }
+      });
+
+      // Log streaming
+      function connectLogStream() {
+        if (eventSource) eventSource.close();
+        const term = $('terminal');
+        term.textContent = `--- Tailing ${activeLogType}.log ---\n`;
+        lastLogError = '';
+        if (!selectedSerial) return;
+
+        eventSource = new EventSource(`/api/genieacs/logs/stream?serial=${encodeURIComponent(selectedSerial)}&type=${activeLogType}`);
+        eventSource.onmessage = (event) => {
+          try {
+            const d = JSON.parse(event.data);
+            if (d.line) {
+              term.textContent += d.line + '\n';
+              term.scrollTop = term.scrollHeight;
+              if (/(^|\s)(ERROR|FAILED|failed|not found|Permission denied|No installation candidate)/i.test(d.line) && d.line !== lastLogError) {
+                lastLogError = d.line;
+                showToast('Log error: ' + d.line.slice(0, 180), 6000);
+              }
+            }
+          } catch (e) {}
+        };
+        eventSource.onerror = () => {
+          // silent retry or close
+        };
+      }
+
+      $('log-type-install').addEventListener('click', () => {
+        activeLogType = 'install';
+        $('log-type-install').className = 'px-3 py-1 bg-blue-600 text-white rounded-l';
+        $('log-type-runtime').className = 'px-3 py-1 bg-slate-800 text-slate-300';
+        $('log-type-revert').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-r';
+        connectLogStream();
+      });
+
+      $('log-type-runtime').addEventListener('click', () => {
+        activeLogType = 'runtime';
+        $('log-type-runtime').className = 'px-3 py-1 bg-blue-600 text-white';
+        $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+        $('log-type-revert').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-r';
+        connectLogStream();
+      });
+
+      $('log-type-revert').addEventListener('click', () => {
+        activeLogType = 'revert';
+        $('log-type-revert').className = 'px-3 py-1 bg-blue-600 text-white rounded-r';
+        $('log-type-install').className = 'px-3 py-1 bg-slate-800 text-slate-300 rounded-l';
+        $('log-type-runtime').className = 'px-3 py-1 bg-slate-800 text-slate-300';
+        connectLogStream();
+      });
+
+      $('btn-clear-log').addEventListener('click', () => {
+        $('terminal').textContent = '';
+      });
+
+      // CPEs
+      async function loadCpes() {
+        if (!selectedSerial) return;
+        const { ok, data } = await api(`/api/genieacs/devices?serial=${encodeURIComponent(selectedSerial)}`);
+        const tbody = $('cpe-table-body');
+        tbody.innerHTML = '';
+        const devices = data.devices || [];
+        if (!devices.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">No CPE routers connected yet. Point your router's TR-069 ACS URL to <code class="text-emerald-400">${$('card-lan-acs').textContent}</code></td></tr>`;
+          return;
+        }
+        devices.forEach(cpe => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-white/[0.02]';
+          tr.innerHTML = `
+            <td class="p-3 font-mono text-emerald-300">${cpe._id}</td>
+            <td class="p-3">${cpe.ProductClass || cpe.Manufacturer || 'Unknown'}</td>
+            <td class="p-3 font-mono text-slate-300">${cpe._ip || '—'}</td>
+            <td class="p-3 text-slate-400">${cpe._lastInform ? new Date(cpe._lastInform).toLocaleString() : '—'}</td>
+            <td class="p-3 text-right space-x-1">
+              <button class="btn btn-ghost text-[10px] py-1 px-2" onclick="triggerCpeTask('${cpe._id}', 'refresh')">Refresh</button>
+              <button class="btn btn-ghost text-[10px] py-1 px-2 text-amber-300" onclick="triggerCpeTask('${cpe._id}', 'reboot')">Reboot</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      window.triggerCpeTask = async function(deviceId, task) {
+        showToast(`Sending ${task} task to CPE ${deviceId}…`);
+        const { ok, data } = await api('/api/genieacs/cpe-task', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serial: selectedSerial, deviceId, task })
+        });
+        if (ok) {
+          showToast(data && data.message ? data.message : 'CPE task queued successfully!', 5000);
+          setTimeout(loadCpes, 2000);
+        } else {
+          showToast('Failed to queue task', 2000);
+        }
+      };
+
+      $('btn-refresh-cpes').addEventListener('click', loadCpes);
+
+      loadDevices();
+      loadStunPublicIp();
+      setTimeout(connectLogStream, 1000);
+    })();
+  </script>
+</body>
+</html>

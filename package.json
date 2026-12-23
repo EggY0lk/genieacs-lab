@@ -1,0 +1,14 @@
+{
+  "name": "adb-toolbox",
+  "version": "1.3.2",
+  "private": true,
+  "description": "Local web dashboard combining Ookla ADB speedtest, ADB Wi-Fi manager and GenieACS Lab",
+  "license": "MIT",
+  "scripts": {
+    "build:css": "tailwindcss -i ./static/tailwind.input.css -o ./static/app.css --minify",
+    "watch:css": "tailwindcss -i ./static/tailwind.input.css -o ./static/app.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

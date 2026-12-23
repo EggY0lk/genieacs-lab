@@ -1,0 +1,13 @@
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+tools/platform-tools/
+tools/.platform-tools.old-*/
+tools/ookla-cache/
+tools/settings.json
+tools/.adb-install-*/
+ookla_results.db
+ookla_results.db-shm
+ookla_results.db-wal
+tools/*.sh

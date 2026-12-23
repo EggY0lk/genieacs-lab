@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#070b12">
+  <title>ADB Toolbox</title>
+  <style>
+    :root{
+      --bg:#070b12; --bg2:#0b1220; --panel:#0f1722; --panel2:#121c2a;
+      --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14);
+      --text:#e6edf6; --muted:#94a3b8; --muted2:#64748b;
+      --brand:#3b82f6; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%}
+    body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;overflow:hidden}
+    a{color:inherit}
+    .topbar{
+      display:flex;align-items:center;justify-content:space-between;gap:12px;
+      padding:10px 16px;border-bottom:1px solid var(--border);
+      background:rgba(10,15,23,.88);backdrop-filter:blur(10px);position:sticky;top:0;z-index:30;
+    }
+    .brand{display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer;user-select:none}
+    .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#1d4ed8,#0f766e);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#fff;flex:0 0 auto;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+    .brand h1{margin:0;font-size:15px;font-weight:700;letter-spacing:.01em;white-space:nowrap}
+    .brand p{margin:2px 0 0;font-size:11px;color:var(--muted)}
+    .top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+    .hub-btn{
+      appearance:none;border:1px solid var(--border);background:transparent;color:var(--muted);
+      padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;
+    }
+    .hub-btn:hover{color:var(--text);background:rgba(255,255,255,.04);border-color:var(--border2)}
+    .hub-btn.active{color:#fff;background:rgba(255,255,255,.06);border-color:var(--border2)}
+    .switcher{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.02)}
+    .switcher-label{font-size:11px;color:var(--muted2);font-weight:600;white-space:nowrap}
+    .tool-select{
+      appearance:none;background:#111a27;color:var(--text);border:1px solid var(--border);
+      padding:8px 34px 8px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;min-width:170px;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat:no-repeat;background-position:right 10px center;
+    }
+    .tool-select:focus{outline:2px solid rgba(59,130,246,.35);outline-offset:1px;border-color:rgba(59,130,246,.5)}
+    main{flex:1;min-height:0;position:relative}
+
+    /* Hub */
+    .hub{position:absolute;inset:0;overflow:auto;padding:28px 20px 40px;display:none}
+    .hub.visible{display:block}
+    .hub-inner{max-width:1120px;margin:0 auto}
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#7dd3fc;margin-bottom:10px}
+    .eyebrow::before{content:"";width:18px;height:1px;background:#7dd3fc;opacity:.7}
+    .hero h2{margin:0;font-size:30px;line-height:1.15;letter-spacing:-.02em}
+    .hero p{margin:10px 0 0;max-width:720px;color:var(--muted);font-size:14px;line-height:1.7}
+    .hero-meta{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px;color:var(--muted2);font-size:12px}
+    .hero-meta span{display:inline-flex;align-items:center;gap:6px}
+    .hero-meta .dot{width:6px;height:6px;border-radius:50%;background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.12)}
+    .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:28px 0 14px;flex-wrap:wrap}
+    .section-head h3{margin:0;font-size:14px;font-weight:700}
+    .section-head p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+    .card{
+      position:relative;display:flex;flex-direction:column;min-height:210px;padding:20px;border-radius:16px;
+      background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.015));
+      border:1px solid var(--border);transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease;
+      overflow:hidden;
+    }
+    .card:hover{transform:translateY(-2px);border-color:var(--border2);box-shadow:0 10px 30px rgba(0,0,0,.22)}
+    .card::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent,#3b82f6);opacity:.9}
+    .card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+    .icon{
+      width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+      background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);color:var(--accent,#3b82f6);
+    }
+    .icon svg{width:20px;height:20px}
+    .tag{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:6px 8px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--border)}
+    .card h4{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em}
+    .card .desc{margin:8px 0 0;font-size:13px;line-height:1.7;color:var(--muted);flex:1}
+    .card-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}
+    .path{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+    .open-btn{
+      appearance:none;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#fff;
+      padding:9px 14px;border-radius:9px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;
+    }
+    .open-btn:hover{background:rgba(255,255,255,.08)}
+    .open-btn.primary{background:var(--accent,#3b82f6);border-color:transparent;color:#08111f}
+    .card.add{border-style:dashed;background:rgba(255,255,255,.01)}
+    .card.add::before{background:#64748b;opacity:.5}
+    .card.add .desc code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#cbd5e1;background:rgba(255,255,255,.05);padding:1px 5px;border-radius:4px}
+    .note{margin-top:22px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.02);color:var(--muted);font-size:12px;line-height:1.7}
+    .note strong{color:#dbe5f1}
+
+    /* ADB setup */
+    .setup-card{margin-top:22px;padding:18px 18px 16px;border:1px solid var(--border);border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.015));}
+    .setup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+    .setup-head h3{margin:0;font-size:14px;font-weight:700}
+    .setup-head p{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
+    .setup-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .btn{
+      appearance:none;border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--text);
+      padding:9px 13px;border-radius:9px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;
+    }
+    .btn:hover{background:rgba(255,255,255,.08);border-color:var(--border2)}
+    .btn:disabled{opacity:.6;cursor:wait}
+    .btn.primary{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+    .btn.primary:hover{background:#2563eb}
+    .btn.ghost{background:transparent}
+    .setup-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+    .setup-box{padding:14px;border:1px solid var(--border);border-radius:12px;background:rgba(0,0,0,.18);min-width:0}
+    .status-row{display:flex;align-items:center;gap:10px;min-width:0}
+    .status-dot{width:10px;height:10px;border-radius:50%;background:#64748b;flex:0 0 auto;box-shadow:0 0 0 4px rgba(100,116,139,.12)}
+    .status-dot.ok{background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.12)}
+    .status-dot.warn{background:#fbbf24;box-shadow:0 0 0 4px rgba(251,191,36,.12)}
+    .status-dot.bad{background:#f87171;box-shadow:0 0 0 4px rgba(248,113,113,.12)}
+    .status-title{font-size:13px;font-weight:700;color:#fff}
+    .status-sub{font-size:11px;color:var(--muted);margin-top:2px}
+    .kv{display:grid;grid-template-columns:90px minmax(0,1fr);gap:6px 10px;margin-top:12px;font-size:11px}
+    .kv .k{color:var(--muted2)}
+    .kv .v{color:#cbd5e1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .kv .v.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}
+    .setup-msg{margin-top:10px;padding:9px 10px;border-radius:8px;font-size:11px;line-height:1.6;display:none}
+    .setup-msg.show{display:block}
+    .setup-msg.error{color:#fecaca;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.18)}
+    .setup-msg.info{color:#bfdbfe;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.18)}
+    .field-label{display:block;font-size:11px;font-weight:700;color:#dbe5f1;margin-bottom:6px}
+    .field-help{margin-top:6px;font-size:11px;color:var(--muted2);line-height:1.6}
+    .text-input{
+      width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:#0b1220;color:var(--text);
+      font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    }
+    .text-input:focus{outline:2px solid rgba(59,130,246,.35);outline-offset:1px;border-color:rgba(59,130,246,.5)}
+    .field-row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+    @media (max-width:860px){.setup-grid{grid-template-columns:1fr}}
+
+    /* Tool frame */
+    .tool-view{position:absolute;inset:0;display:none}
+    .tool-view.visible{display:block}
+    .tool-view iframe{width:100%;height:100%;border:0;background:var(--bg)}
+    .loading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--muted);font-size:13px;pointer-events:none}
+    .loading.visible{display:flex}
+
+    @media (max-width:720px){
+      .brand p{display:none}
+      .switcher-label{display:none}
+      .tool-select{min-width:150px}
+      .hero h2{font-size:24px}
+      .hub{padding:20px 14px 28px}
+    }
+    @media (max-width:480px){
+      .topbar{padding:10px 12px}
+      .hub-btn span.txt{display:none}
+      .tool-select{min-width:140px}
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" id="brand-home" title="Go to hub" role="button" tabindex="0">
+      <div class="logo" aria-hidden="true">A</div>
+      <div>
+        <h1>ADB Toolbox</h1>
+        <p>Local Android-over-ADB tools</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <button id="hub-btn" class="hub-btn active" type="button" title="Back to hub">
+        <span aria-hidden="true">⌂ </span><span class="txt">Hub</span>
+      </button>
+      <div class="switcher" title="Switch tool">
+        <span class="switcher-label">Tool</span>
+        <select id="tool-select" class="tool-select" aria-label="Select tool">
+          <option value="">Hub — choose a tool</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="hub" class="hub visible" aria-label="Tool hub">
+      <div class="hub-inner">
+        <div class="hero">
+          <div class="eyebrow">ADB Toolbox</div>
+          <h2>Pick a tool to get started</h2>
+          <p>A local dashboard for Android devices over ADB. Choose a tool below — you can switch tools anytime from the selector in the top right.</p>
+          <div class="hero-meta">
+            <span><span class="dot" aria-hidden="true"></span>Local-only · runs on this machine</span>
+            <span id="tool-count">0 tools available</span>
+          </div>
+        </div>
+
+        <div class="setup-card" aria-label="ADB setup">
+          <div class="setup-head">
+            <div>
+              <h3>ADB setup (shared)</h3>
+              <p>Portable ADB is used by all tools. Install it once here, or point the toolbox at an existing ADB executable.</p>
+            </div>
+            <div class="setup-actions">
+              <button id="adb-refresh-btn" class="btn ghost" type="button">Refresh status</button>
+              <button id="adb-install-btn" class="btn primary" type="button">Install Portable ADB</button>
+            </div>
+          </div>
+          <div class="setup-grid">
+            <div class="setup-box">
+              <div class="status-row">
+                <span id="adb-status-dot" class="status-dot" aria-hidden="true"></span>
+                <div style="min-width:0">
+                  <div id="adb-status-title" class="status-title">Checking ADB…</div>
+                  <div id="adb-status-sub" class="status-sub">Looking for a usable ADB executable.</div>
+                </div>
+              </div>
+              <div class="kv">
+                <div class="k">Source</div><div id="adb-source" class="v">—</div>
+                <div class="k">Version</div><div id="adb-version" class="v">—</div>
+                <div class="k">Resolved path</div><div id="adb-path" class="v mono" title="">—</div>
+                <div class="k">Portable path</div><div id="adb-portable-path" class="v mono" title="">./tools/platform-tools/</div>
+              </div>
+              <div id="adb-msg" class="setup-msg"></div>
+            </div>
+            <div class="setup-box">
+              <label class="field-label" for="adb-custom-path">Custom ADB path override</label>
+              <input id="adb-custom-path" class="text-input" type="text" placeholder="/path/to/adb" autocomplete="off" spellcheck="false">
+              <div class="field-row">
+                <button id="adb-save-btn" class="btn" type="button">Save override</button>
+                <button id="adb-clear-btn" class="btn ghost" type="button">Clear</button>
+              </div>
+              <div id="adb-custom-help" class="field-help">Order: portable ADB → custom override → system PATH.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <div>
+            <h3>Available tools</h3>
+            <p>Select a tool to open it. Wi-Fi Manager is the default starting point.</p>
+          </div>
+        </div>
+
+        <div id="tool-grid" class="grid" aria-label="Available tools"></div>
+
+        <div class="note">
+          <strong>Modular by design.</strong> Tools are registered in <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#cbd5e1;background:rgba(255,255,255,.05);padding:1px 5px;border-radius:4px">static/tools.json</code>. To add one, drop a self-contained tool in <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#cbd5e1;background:rgba(255,255,255,.05);padding:1px 5px;border-radius:4px">static/tools/&lt;your-tool&gt;/</code> and add an entry to the manifest.
+        </div>
+      </div>
+    </section>
+
+    <section id="tool-view" class="tool-view" aria-label="Tool view">
+      <div id="loading" class="loading">Loading tool…</div>
+      <iframe id="tool-frame" title="Tool" src="about:blank"></iframe>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const FALLBACK_TOOLS = [
+        { id: 'wifi', name: 'Wi-Fi Manager', description: 'Scan nearby Wi-Fi networks and force-connect an Android device to a specific BSSID over ADB.', path: '/static/tools/wifi/index.html', accent: '#10b981', tag: 'Network' },
+        { id: 'speedtest', name: 'Speedtest Lab', description: 'Run the official Ookla Speedtest CLI on Android phones over ADB with live telemetry and history.', path: '/static/tools/speedtest/index.html', accent: '#3b82f6', tag: 'Performance' }
+      ];
+
+      const hubEl = document.getElementById('hub');
+      const toolViewEl = document.getElementById('tool-view');
+      const frame = document.getElementById('tool-frame');
+      const select = document.getElementById('tool-select');
+      const grid = document.getElementById('tool-grid');
+      const hubBtn = document.getElementById('hub-btn');
+      const brandHome = document.getElementById('brand-home');
+      const loading = document.getElementById('loading');
+      const countEl = document.getElementById('tool-count');
+
+      let tools = [];
+      let currentId = null;
+
+      function byId(id) { return tools.find(t => t.id === id) || null; }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      }
+
+      function iconFor(tool) {
+        // simple inline icons by id; default generic
+        if (tool.id === 'wifi') {
+          return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg>';
+        }
+        if (tool.id === 'speedtest') {
+          return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20a8 8 0 1 0-8-8"/><path d="M12 20h8"/><path d="M12 12l4-4"/><path d="M7 12h.01"/></svg>';
+        }
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>';
+      }
+
+      function renderSwitcher() {
+        // keep first option
+        select.innerHTML = '<option value="">Hub — choose a tool</option>';
+        tools.forEach(tool => {
+          const opt = document.createElement('option');
+          opt.value = tool.id;
+          opt.textContent = tool.name;
+          select.appendChild(opt);
+        });
+        select.value = currentId || '';
+      }
+
+      function renderHub() {
+        countEl.textContent = tools.length + (tools.length === 1 ? ' tool available' : ' tools available');
+        grid.innerHTML = '';
+        tools.forEach((tool, idx) => {
+          const card = document.createElement('article');
+          card.className = 'card';
+          card.style.setProperty('--accent', tool.accent || '#3b82f6');
+          card.innerHTML = `
+            <div class="card-top">
+              <div class="icon">${iconFor(tool)}</div>
+              <span class="tag">${escapeHtml(tool.tag || 'Tool')}</span>
+            </div>
+            <h4>${escapeHtml(tool.name)}</h4>
+            <p class="desc">${escapeHtml(tool.description || '')}</p>
+            <div class="card-foot">
+              <span class="path" title="${escapeHtml(tool.path)}">${escapeHtml(tool.path)}</span>
+              <button class="open-btn ${idx === 0 ? 'primary' : ''}" type="button" data-open="${escapeHtml(tool.id)}">Open</button>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+
+        // Add-tool card
+        const add = document.createElement('article');
+        add.className = 'card add';
+        add.innerHTML = `
+          <div class="card-top">
+            <div class="icon" style="color:#94a3b8">${iconFor({id:'_add'})}</div>
+            <span class="tag">Contribute</span>
+          </div>
+          <h4>Add a tool</h4>
+          <p class="desc">Create <code>static/tools/&lt;id&gt;/index.html</code>, then register it in <code>static/tools.json</code>. The hub and switcher pick it up automatically.</p>
+          <div class="card-foot">
+            <span class="path">static/tools.json</span>
+            <button class="open-btn" type="button" id="open-manifest-btn">View manifest</button>
+          </div>
+        `;
+        grid.appendChild(add);
+
+        grid.querySelectorAll('[data-open]').forEach(btn => {
+          btn.addEventListener('click', () => openTool(btn.getAttribute('data-open'), true));
+        });
+        const manifestBtn = document.getElementById('open-manifest-btn');
+        if (manifestBtn) manifestBtn.addEventListener('click', () => { window.open('/static/tools.json', '_blank'); });
+      }
+
+      function showHub(pushHash) {
+        currentId = null;
+        frame.src = 'about:blank';
+        toolViewEl.classList.remove('visible');
+        hubEl.classList.add('visible');
+        hubBtn.classList.add('active');
+        select.value = '';
+        document.title = 'ADB Toolbox';
+        if (pushHash) location.hash = '#hub';
+        try { localStorage.removeItem('adb-toolbox-last-tool'); } catch (e) {}
+      }
+
+      function openTool(id, pushHash) {
+        const tool = byId(id);
+        if (!tool) { showHub(pushHash); return; }
+        currentId = id;
+        hubEl.classList.remove('visible');
+        toolViewEl.classList.add('visible');
+        hubBtn.classList.remove('active');
+        select.value = id;
+        document.title = tool.name + ' · ADB Toolbox';
+        const target = tool.path;
+        if (frame.getAttribute('data-current') !== target) {
+          loading.classList.add('visible');
+          frame.setAttribute('data-current', target);
+          frame.src = target;
+        }
+        if (pushHash) location.hash = '#tool=' + encodeURIComponent(id);
+        try { localStorage.setItem('adb-toolbox-last-tool', id); } catch (e) {}
+      }
+
+      frame.addEventListener('load', () => { loading.classList.remove('visible'); });
+
+      function handleRoute() {
+        const hash = (location.hash || '').replace(/^#/, '');
+        if (!hash || hash === 'hub') { showHub(false); return; }
+        // support #tool=wifi, #wifi, #speedtest
+        let id = '';
+        if (hash.indexOf('tool=') === 0) {
+          id = decodeURIComponent(hash.slice(5));
+        } else {
+          id = hash;
+        }
+        if (byId(id)) openTool(id, false);
+        else showHub(false);
+      }
+
+      select.addEventListener('change', () => {
+        const val = select.value;
+        if (!val) showHub(true);
+        else openTool(val, true);
+      });
+
+      hubBtn.addEventListener('click', () => showHub(true));
+      brandHome.addEventListener('click', () => showHub(true));
+      brandHome.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showHub(true); } });
+      window.addEventListener('hashchange', handleRoute);
+
+      // ---- ADB setup (shared) ----
+      const adbDot = document.getElementById('adb-status-dot');
+      const adbTitle = document.getElementById('adb-status-title');
+      const adbSub = document.getElementById('adb-status-sub');
+      const adbSource = document.getElementById('adb-source');
+      const adbVersion = document.getElementById('adb-version');
+      const adbPathEl = document.getElementById('adb-path');
+      const adbPortablePathEl = document.getElementById('adb-portable-path');
+      const adbMsg = document.getElementById('adb-msg');
+      const adbInstallBtn = document.getElementById('adb-install-btn');
+      const adbRefreshBtn = document.getElementById('adb-refresh-btn');
+      const adbSaveBtn = document.getElementById('adb-save-btn');
+      const adbClearBtn = document.getElementById('adb-clear-btn');
+      const adbCustomPath = document.getElementById('adb-custom-path');
+
+      function showAdbMsg(text, kind) {
+        adbMsg.textContent = text || '';
+        adbMsg.className = 'setup-msg' + (text ? (' show ' + (kind || 'info')) : '');
+      }
+
+      function renderAdb(status) {
+        const ready = !!(status && status.ready);
+        const source = status && status.source ? status.source : '';
+        adbDot.className = 'status-dot ' + (ready ? (source === 'portable' ? 'ok' : 'warn') : 'bad');
+        adbTitle.textContent = (status && status.label) ? status.label : (ready ? 'ADB ready' : 'ADB not ready');
+        let sub = 'Portable ADB is shared by all tools.';
+        if (!ready) sub = 'Install portable ADB or set a custom ADB path to get started.';
+        else if (source && source !== 'portable') sub = 'Using a non-portable ADB. You can install portable ADB for a self-contained setup.';
+        adbSub.textContent = sub;
+
+        adbSource.textContent = source ? (source + ' executable') : 'Not found';
+        adbVersion.textContent = (status && status.version) ? status.version : ((status && status.error) ? 'Version check failed' : '—');
+        const p = (status && status.path) ? status.path : 'No ADB executable resolved';
+        adbPathEl.textContent = p;
+        adbPathEl.title = p;
+        const pp = (status && status.portable_path) ? status.portable_path : './tools/platform-tools/';
+        adbPortablePathEl.textContent = pp;
+        adbPortablePathEl.title = pp;
+
+        adbInstallBtn.textContent = (status && status.portable_ready) ? 'Repair Portable ADB' : 'Install Portable ADB';
+        if (adbCustomPath !== document.activeElement) {
+          adbCustomPath.value = (status && status.custom_path) ? status.custom_path : '';
+        }
+        if (status && status.env_adb_path && !status.custom_path) {
+          document.getElementById('adb-custom-help').textContent = 'Using ADB_PATH from environment: ' + status.env_adb_path;
+        } else {
+          document.getElementById('adb-custom-help').textContent = 'Order: portable ADB → custom override → system PATH.';
+        }
+
+        if (status && status.error) showAdbMsg(status.error, 'error');
+        else if (ready) showAdbMsg('ADB is ready. You can open a tool.', 'info');
+        else showAdbMsg('', 'info');
+      }
+
+      async function refreshAdb() {
+        adbRefreshBtn.disabled = true;
+        try {
+          const res = await fetch('/api/adb/status', { cache: 'no-store' });
+          const data = await res.json();
+          renderAdb(data);
+          return data;
+        } catch (e) {
+          renderAdb({ ready: false, label: 'ADB status unavailable', error: String(e) });
+          return null;
+        } finally {
+          adbRefreshBtn.disabled = false;
+        }
+      }
+
+      async function installAdb() {
+        adbInstallBtn.disabled = true;
+        const original = adbInstallBtn.textContent;
+        adbInstallBtn.textContent = 'Installing…';
+        showAdbMsg('Downloading and verifying portable platform-tools…', 'info');
+        try {
+          const res = await fetch('/api/adb/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.detail || data.error || ('HTTP ' + res.status));
+          renderAdb(data.status || data);
+          showAdbMsg('Portable ADB is ready.', 'info');
+        } catch (e) {
+          showAdbMsg('Install failed: ' + (e && e.message ? e.message : String(e)), 'error');
+        } finally {
+          adbInstallBtn.disabled = false;
+          adbInstallBtn.textContent = original;
+          refreshAdb();
+        }
+      }
+
+      async function saveAdbPath(customPath) {
+        adbSaveBtn.disabled = true;
+        adbClearBtn.disabled = true;
+        try {
+          const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ custom_adb_path: customPath || '' }) });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.detail || data.error || ('HTTP ' + res.status));
+          if (data.adb) renderAdb(data.adb);
+          showAdbMsg(customPath ? 'Custom ADB path saved.' : 'Custom ADB path cleared.', 'info');
+          await refreshAdb();
+        } catch (e) {
+          showAdbMsg('Could not save setting: ' + (e && e.message ? e.message : String(e)), 'error');
+        } finally {
+          adbSaveBtn.disabled = false;
+          adbClearBtn.disabled = false;
+        }
+      }
+
+      adbRefreshBtn.addEventListener('click', refreshAdb);
+      adbInstallBtn.addEventListener('click', installAdb);
+      adbSaveBtn.addEventListener('click', () => saveAdbPath(adbCustomPath.value.trim()));
+      adbClearBtn.addEventListener('click', () => { adbCustomPath.value = ''; saveAdbPath(''); });
+      adbCustomPath.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveAdbPath(adbCustomPath.value.trim()); });
+
+      async function init() {
+        try {
+          const res = await fetch('/static/tools.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('manifest load failed');
+          const data = await res.json();
+          if (!Array.isArray(data) || !data.length) throw new Error('empty manifest');
+          tools = data.filter(t => t && t.id && t.name && t.path);
+          if (!tools.length) throw new Error('no valid tools');
+        } catch (e) {
+          tools = FALLBACK_TOOLS.slice();
+        }
+        renderSwitcher();
+        renderHub();
+        handleRoute();
+        refreshAdb();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
